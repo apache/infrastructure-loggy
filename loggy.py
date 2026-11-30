@@ -43,6 +43,28 @@ tracer.addHandler(logging.FileHandler("loggy.log"))
 DEBUG = False
 YAML_FILE = "loggy.yaml"
 INDEX_PATTERN = "loggy-%Y-%m-%d"  # Name pattern for when creating new indices
+
+# Typeless (ES7+/OpenSearch) mapping for new daily indices. Field types match what the
+# existing loggy-* indices already have, so queries and index patterns keep working.
+# date_detection is off: otherwise the first document of the day decides whether `date`
+# is text or date, and on "date" days every syslog-style date ("Nov 22 00:00:01") is rejected.
+_TS = {"type": "date", "format": "yyyy/MM/dd HH:mm:ss||yyyy/MM/dd||epoch_millis"}
+_TEXT_KW = {"type": "text", "fields": {"keyword": {"type": "keyword", "ignore_above": 256}}}
+INDEX_BODY = {
+    "settings": {"index.mapping.ignore_malformed": True},
+    "mappings": {
+        "date_detection": False,
+        "properties": {
+            "@timestamp": _TS,  # Time of logging to DB cluster
+            "entry_timestamp": _TS,  # Optional timestamp in the log entry itself
+            "time": {"type": "date"},
+            "date": _TEXT_KW,
+            "@node": _TEXT_KW,
+            "status": {"type": "long"},
+            "geo_location": {"type": "geo_point"},
+        },
+    },
+}
 MAX_PENDING_DOCS = 250  # If more than 250 pending log entries, push to ES
 MAX_IDLE_TIME = 15  # If we waited more than 15 seconds to push entries, push even if < 250 docs.
 RSA_KEY = "/etc/ssh/ssh_host_rsa_key.pub"  # RSA public key for SSH. if it exists.
@@ -96,40 +118,14 @@ class NodeThread(threading.Thread):
     def run(self):
         iname = time.strftime(INDEX_PATTERN)
         if iname not in self.parent.indices:
+            if not DEBUG and not self.parent.elastic.indices.exists(index=iname):
+                try:
+                    self.parent.elastic.indices.create(index=iname, body=INDEX_BODY)
+                except elasticsearch.exceptions.RequestError as e:
+                    # Another node won the race to create today's index; anything else is a real failure.
+                    if e.error != "resource_already_exists_exception":
+                        print(f"Could not create index {iname}: {e}")
             self.parent.indices.append(iname)
-            if not self.parent.elastic.indices.exists(index=iname):
-                mappings = {}
-                for name, entry in self.parent.config.get("rawfields").items():
-                    map_js: typing.Dict[str, typing.Dict[typing.Union[str, bool]]] = {
-                        "_all": {"enabled": True},
-                        "properties": {
-                            "@timestamp": {"store": True, "type": "date", "format": "yyyy/MM/dd HH:mm:ss"},  # Time of logging to DB cluster
-                            "entry_timestamp": {"store": True, "type": "date", "format": "yyyy/MM/dd HH:mm:ss"},  # Optional timestamp in the log entry itself
-                            "@node": {"store": True, "type": "keyword"},
-                            "status": {"store": True, "type": "long"},
-                            "date": {"store": True, "type": "keyword"},
-                            "geo_location": {"type": "geo_point", "geohash": True},
-                        },
-                    }
-                    for field in entry.split(","):
-                        x = field.strip()
-                        map_js["properties"][x] = {"store": True, "type": "keyword"}
-                    mappings[entry] = map_js
-                if not DEBUG:
-                    self.parent.elastic.indices.create(
-                        index=iname,
-                        ignore=400,
-                        body={
-                            "settings": {
-                                "index.mapping.ignore_malformed": True,
-                                "number_of_shards": 2,
-                                "number_of_replicas": 0,
-                            },
-                            "mappings": mappings,
-                        },
-                    )
-                else:
-                    print(mappings)
 
         js_arr = []
         for js in self.json:
