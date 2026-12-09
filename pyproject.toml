@@ -1,0 +1,15 @@
+[project]
+name = "loggy"
+version = "0.1.0"
+description = "Loggy Jr. - a log file grobbler for ASF Infra"
+readme = "README.md"
+license = "Apache-2.0"
+requires-python = ">=3.9"
+dependencies = [
+    "watchdog>=0.10.2",
+    "elasticsearch>=7.13.3,<7.14",
+    "PyYAML>=5.3.1",
+]
+
+[tool.uv]
+package = false
