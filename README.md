@@ -9,6 +9,18 @@ pipservice:
   loggy:
     tag: master
 ~~~
+## Running locally
+
+Loggy uses [uv](https://docs.astral.sh/uv/) for dependency management. Dependencies are
+declared in `pyproject.toml` and locked in `uv.lock`. From the repository root:
+
+~~~sh
+uv run loggy.py
+~~~
+
+When changing dependencies, use `uv add` / `uv remove` (or edit `pyproject.toml` and run
+`uv lock`) and commit the updated `uv.lock`.
+
 There is a sample YAML config file in this repo. If you are checking out loggy locally, rename this file to `loggy.yaml` and edit accordingly.
 
 
