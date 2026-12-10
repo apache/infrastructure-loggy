@@ -1,11 +1,72 @@
+# Licensed to the Apache Software Foundation (ASF) under one or more contributor license agreements.
+# See the NOTICE file distributed with this work for additional information regarding copyright
+# ownership. The ASF licenses this file to You under the Apache License, Version 2.0 (the
+# "License"); you may not use this file except in compliance with the License. You may obtain a copy
+# of the License at http://www.apache.org/licenses/LICENSE-2.0
+# Unless required by applicable law or agreed to in writing, software distributed under the License
+# is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or
+# implied. See the License for the specific language governing permissions and limitations under
+# the License.
+#
+# Loggy client. Install as /etc/systemd/system/loggy-client.service
+#
+#   /opt/loggy          the client (this directory) and its loggy.yaml
+#   /var/lib/loggy      its key and its place in each file (made by systemd, root only)
+#
+# uv runs it: before each start "uv sync --frozen" brings /opt/loggy/.venv in line with uv.lock (a
+# no-op, without network, when it already is), then "uv run" starts the client inside a sandbox.
+# Directives a release's systemd does not know (Ubuntu 18.04 has systemd 237) are logged and skipped.
+
 [Unit]
-Description=Loggy Jr.
- 
+Description=Loggy client (sends log entries to the Loggy gateway)
+Wants=network-online.target
+After=network-online.target
+
 [Service]
 Type=simple
 WorkingDirectory=/opt/loggy
-ExecStart=/usr/local/bin/pipenv run python3 loggy.py
+Environment=UV_PYTHON_INSTALL_DIR=/opt/loggy/.python
+Environment=UV_PROJECT_ENVIRONMENT=/opt/loggy/.venv
+Environment=UV_CACHE_DIR=/var/cache/loggy
+Environment=UV_NO_PROGRESS=1
+Environment=PYTHONUNBUFFERED=1
+# "+": with full rights and outside the sandbox below, since this step writes to /opt/loggy
+ExecStartPre=+/usr/bin/env uv sync --frozen --no-dev --project /opt/loggy
+ExecStart=/usr/bin/env uv run --frozen --no-sync --no-dev --project /opt/loggy loggy-client --config /opt/loggy/loggy-client.yaml
 Restart=always
- 
+RestartSec=10
+TimeoutStartSec=300
+TimeoutStopSec=30
+
+# Root, because logs belong to many users - but root with one capability: to read any file.
+# It can write only its own state and cache, cannot gain privileges, and sees no devices.
+User=root
+CapabilityBoundingSet=CAP_DAC_READ_SEARCH
+AmbientCapabilities=
+NoNewPrivileges=yes
+StateDirectory=loggy
+StateDirectoryMode=0700
+CacheDirectory=loggy
+CacheDirectoryMode=0700
+UMask=0077
+ProtectSystem=strict
+ProtectHome=read-only
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+
 [Install]
 WantedBy=multi-user.target
