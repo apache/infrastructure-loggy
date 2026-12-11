@@ -1,0 +1,70 @@
+# Loggy client configuration. Copy to /opt/loggy/loggy.yaml.
+#
+# Loggy's "elasticsearch" section is gone: the client never talks to the cluster. It sends to the
+# ingest gateway(s) below, signing each request with its own EC P-384 key.
+
+# Directories (followed recursively) and files to follow. Loggy's own layout, with the list under
+# "analyzer: paths:", is read as well.
+paths:
+  - /var/log
+  - /x1/log
+  - /x1/logs
+  - /var/log/puppetlabs/puppetserver
+  - /usr/local/tomcat/logs
+
+# Shell patterns for files to leave alone, on top of the built-in ones (compressed and rotated
+# files, binary logs such as wtmp and the journal).
+#exclude:
+#  - /var/log/private/*
+
+gateway:
+  # Tried in order: the first that answers is used, with a look back at the earlier ones every
+  # "failback" seconds. Plain http:// is refused for anything but localhost unless allow_http is set.
+  hosts:
+    - https://loggy.apache.org/
+  #ca_file: /etc/ssl/certs/internal-ca.pem   # if the gateway's certificate is from a private CA
+  #timeout: 30
+  #failback: 300
+  #heartbeat: 60       # seconds between "still here" messages when there is nothing to send
+  #allow_http: false
+
+# Where the key and the reading positions are kept (the systemd unit makes /var/lib/loggy).
+#keyfile: /var/lib/loggy/client-key.pem
+#statefile: /var/lib/loggy/state.json
+
+# The name to send as. Default: as Loggy does it - the FQDN, cut to host.apache.org style names.
+# The gateway pins the name a key was approved under; a different one needs an admin's approval.
+#hostname: myhost.example.org
+
+# Zone for timestamps that carry none (classic syslog "Dec 10 09:41:07", Tomcat, dpkg).
+# Default: this machine's zone, which is what wrote them.
+#timezone: Europe/Amsterdam
+
+#batch:
+#  max_docs: 250       # send when this many documents are waiting (Loggy's MAX_PENDING_DOCS) ...
+#  max_idle: 15        # ... or after this many seconds (Loggy's MAX_IDLE_TIME)
+#  max_queue: 5000     # reading pauses when this many are waiting; the files are the buffer
+
+# The systemd journal, for services that log nowhere else. Off by default. Entries arrive as
+# logtype "syslog". On a machine where rsyslog also writes the journal to /var/log/syslog, turning
+# this on sends those entries twice - name the units you want instead.
+journald:
+  enabled: true
+  units: [ssh.service, cron.service]
+
+# Puppet prints the diff of every file it changes into the log. What to do with those lines:
+#   secrets  (default) blank a diff line if it looks like it holds a secret (password, token, key,
+#            a private key block, ...) or if the file's name suggests secrets; mask key=value and
+#            URL passwords elsewhere in puppet's output
+#   all      blank every diff line - the airtight choice
+#   off      send puppet's output as it is
+redact:
+  puppet: secrets
+
+# Lines that match no known log type are counted (per file, shown on the gateway's dashboard) and
+# dropped. Files matching these patterns have them sent instead, as logtype "unknown".
+#ship_unmatched:
+#  - /var/log/myapp/*.log
+
+# Added to every document as "tags".
+#tags: [prod, eu]
