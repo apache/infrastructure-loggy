@@ -213,6 +213,19 @@ def parse_epoch(text: str, clock: Clock) -> float | None:  # noqa: ARG001 - same
     return int(m.group(1)) + _fraction(m.group(2))
 
 
+def parse_hexepoch(text: str, clock: Clock) -> float | None:
+    """slapd 2.6's log file stamp: seconds since the epoch and nanoseconds, both in hex (6b1b7ac9.2b86ffc3)"""
+    m = _HEXEPOCH.match(text)
+    if not m:
+        return None
+    nanoseconds = int(m.group(2), 16)
+    if nanoseconds >= 1_000_000_000:
+        return None
+    return int(m.group(1), 16) + nanoseconds / 1e9
+
+
+_HEXEPOCH = re.compile(r"^([0-9a-f]{8,16})\.([0-9a-f]{8})$")
+
 PARSERS = {
     "rfc3339": parse_rfc3339,
     "bsd": parse_bsd,
@@ -221,6 +234,7 @@ PARSERS = {
     "tomcat": parse_tomcat,
     "jul": parse_jul,
     "epoch": parse_epoch,
+    "hexepoch": parse_hexepoch,  # only for types that name it; not in ANY_ORDER
 }
 # Tried in this order when a log type does not say what it writes. Most specific first.
 ANY_ORDER = ("rfc3339", "clf", "tomcat", "jul", "slash", "bsd", "epoch")

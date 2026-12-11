@@ -31,7 +31,7 @@ import re
 import threading
 import typing
 
-from . import enrich, logtypes, qmail, redact, timestamps
+from . import enrich, logtypes, qmail, redact, slapd, timestamps
 
 Doc = dict[str, typing.Any]
 _HEX_ESCAPE = re.compile(r"\\x..")
@@ -51,6 +51,7 @@ class Parser:
         self._lock = threading.Lock()  # the journal reader stamps documents from its own thread
         self.qmail = qmail.Analyser()
         self.puppet = redact.PuppetRedactor()
+        self.slapd = slapd.Tracker()
 
     def _types_for(self, path: str) -> tuple[logtypes.LogType, ...]:
         """The types to try for a file, those hinted by its path first"""
@@ -112,6 +113,8 @@ class Parser:
             enricher(doc)
         if name == "qmail":
             self.qmail(doc, stamp)
+        elif name == "slapd":
+            self.slapd(doc)
         elif name == "syslog":
             program = str(doc.get("program", "")).lower()
             if program.startswith("puppet"):

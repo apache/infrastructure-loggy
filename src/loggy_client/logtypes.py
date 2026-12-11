@@ -19,7 +19,7 @@ The first eight (apache_access ... lastlog) are Loggy's, with Loggy's field name
 are widened where Loggy's missed real entries (IPv6 clients, Apache error lines with no client),
 and Loggy's own permissive syslog pattern is kept as the last resort, so that whatever Loggy
 matched still matches. The rest are additions: tomcat, tomcat_access, audit, dpkg, apt,
-unattended_upgrades and cloud_init.
+unattended_upgrades, cloud_init and slapd.
 
 A type may be tied to a path: ``path_hint`` moves it to the front for files whose path matches,
 ``path_only`` keeps it away from every other file. Enrichment (extra fields pulled out of the
@@ -243,6 +243,23 @@ TYPES: tuple[LogType, ...] = (
         ),
         date_field="entry_timestamp",
         date_kinds=("epoch",),
+    ),
+    # OpenLDAP slapd 2.6's own log file (logfile/logfile-only, loglevel stats):
+    #   6b1b7ac9.2b86ffc3 0xffff54dbdf80 conn=1333 fd=12 ACCEPT from IP=172.17.0.2:50009 (IP=0.0.0.0:636)
+    # Only connection, bind, change and extended-operation events match. Searches (SRCH, SEARCH
+    # RESULT), UNBIND and replication bookkeeping (slap_get_csn: ...) are most of stats' volume
+    # and match nothing, so they are dropped. slapd.py links the lines of a connection.
+    LogType(
+        "slapd",
+        re.compile(
+            r"(?P<entry_timestamp>[0-9a-f]{8,16}\.[0-9a-f]{8})\s+(?P<ldap_thread>0x[0-9a-f]+)\s+"
+            r"conn=(?P<ldap_conn>\d+)\s+(?:fd=(?P<ldap_fd>\d+)|op=(?P<ldap_op>\d+))\s+"
+            r"(?P<message>(?:ACCEPT|closed|TLS established|BIND|RESULT|MOD|ADD|DEL|MODRDN|EXT|PASSMOD|STARTTLS|WHOAMI)\b.*)"
+        ),
+        date_field="entry_timestamp",
+        date_kinds=("hexepoch",),
+        path_hint=re.compile(r"/slapd/slapd\.log$"),
+        path_only=True,
     ),
     # Loggy's own syslog pattern, unchanged, for whatever the stricter ones above let through
     LogType(

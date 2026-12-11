@@ -81,12 +81,23 @@ are read the same way. A machine upgraded from 22.04 to 24.04 needs no change.
 **Log types.** Loggy's own (`apache_access`, `apache_error`, `syslog`, `fail2ban`, `rsync`,
 `pylogs`, `qmail`, `lastlog`) and: `tomcat` (catalina logs; a stack trace is folded into the entry
 it belongs to), `tomcat_access`, `audit`, `dpkg`, `apt` (one document per transaction),
-`unattended_upgrades`, `cloud_init`, `ezmlm`.
+`unattended_upgrades`, `cloud_init`, `ezmlm`, `slapd`.
 
 **Syslog** entries get `program` and `pid`, and fields by program: sshd (`action`, `user`,
 `client_ip`, `auth_method`; `sshd-session` on 24.04+ included), sudo (`sudo_user`, `command`,
 `cwd`), PAM sessions, cron, su, systemd-logind, the kernel (UFW blocks with addresses and ports,
 OOM kills) and Puppet.
+
+**slapd (LDAP audit).** For OpenLDAP 2.6's own log file, `/var/log/slapd/slapd.log`, written with
+`logfile-only on` and `loglevel stats sync`; slapd's built-in `logfile-rotate` is followed like any
+other rotation. Only connection, bind, change and extended-operation events are kept; searches,
+`UNBIND` and replication bookkeeping (most of `stats`' volume) are dropped. Lines of a connection are
+tied together, so a failed bind, a change and its result all carry the connection's `client_ip`
+(from its `ACCEPT` line) and, once a bind has succeeded, `ldap_auth_dn`. Fields: `ldap_action`
+(accept, tls, bind, result, modify, add, delete, modrdn, extended, passwd_modify, starttls, closed),
+`ldap_conn`/`ldap_op`, `ldap_bind_dn`, `ldap_dn` (the entry changed), `ldap_attrs`, `ldap_err` and
+`ldap_outcome` with `ldap_result_of` (bind, modify, …), `ldap_tls_proto`/`ldap_tls_cipher`. Connections
+already open when the client starts have no `ACCEPT` to learn from, so their lines lack `client_ip`.
 
 **qmail and ezmlm.** qmail-send's lines are tied together per message and delivery, so a
 `delivery N: success` document also carries the message's `sender`, `recipient`, `bytes`, `qp`,
