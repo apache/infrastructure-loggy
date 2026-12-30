@@ -83,29 +83,45 @@ def l2fp(txt: str):
     return fp_md5, fp_sha256
 
 
+def _is_fqdn(name):
+    """Check that a name has at least two valid DNS labels."""
+    if not isinstance(name, str):
+        return False
+    name = name.rstrip(".")
+    labels = name.split(".")
+    return (
+        len(name) <= 253
+        and len(labels) >= 2
+        and not all(label.isdigit() for label in labels)
+        and all(re.fullmatch(r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?", label)
+                for label in labels)
+    )
+
+
 def who_am_i():
-    """Returns the FQDN of the box the program runs on"""
+    """Return the host's FQDN where available, otherwise its hostname."""
+    hostname = socket.gethostname()
+    if _is_fqdn(hostname):
+        return hostname
+
     try:
-        # Get local hostname (what you see in the terminal)
-        local_hostname = socket.gethostname()
-        # Get all address info segments for the local host
-        canonical_names = [
-            address[3]
-            for address in socket.getaddrinfo(local_hostname, None, 0, socket.SOCK_DGRAM, 0, socket.AI_CANONNAME)
-            if address[3]
-        ]
-        # For each canonical name, see if we find $local_hostname.something.tld, and if so, return that.
-        if canonical_names:
-            prefix = f"{local_hostname}."
-            for name in canonical_names:
-                if name.startswith(prefix):
-                    return name
-            # No match, just return the first occurrence.
-            return canonical_names[0]
+        addresses = socket.getaddrinfo(hostname, None, 0, socket.SOCK_DGRAM, 0, socket.AI_CANONNAME)
+        names = [address[3] for address in addresses if _is_fqdn(address[3])]
+        for name in names:
+            if name.split(".", 1)[0].lower() == hostname.lower():
+                return name
+        if names:
+            return names[0]
     except socket.error:
         pass
-    # Fall back to socket.getfqdn
-    return socket.getfqdn()
+
+    try:
+        fqdn = socket.getfqdn(hostname)
+        if _is_fqdn(fqdn):
+            return fqdn
+    except socket.error:
+        pass
+    return hostname
 
 
 class NodeThread(threading.Thread):
